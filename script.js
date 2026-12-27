@@ -70,10 +70,10 @@ function renderContacts(contacts) {
         const iconSrc = icons[contact.type.toLowerCase()] || './backend/img/default-link.png';
         html += `
             <div class="contact-item">
-                <img class="contact-icon-img" src="${iconSrc}" alt="${contact.type}" width="20" height="20">
+                <img class="contact-icon-img" src="${iconSrc}" alt="${escapeHtml(contact.type)}" width="20" height="20">
                 <div class="tooltip">
-                    <span class="tooltip__type">${contact.type}:</span>
-                    <a href="#" class="tooltip__value">${contact.value}</a>
+                    <span class="tooltip__type">${escapeHtml(contact.type)}:</span>
+                    <span class="tooltip__value">${escapeHtml(contact.value)}</span>
                 </div>
             </div>
         `;
@@ -135,18 +135,18 @@ function renderTable() {
         const row = document.createElement('tr');
         row.className = 'main__row';
         row.innerHTML = `
-            <td class="main__id__col">${String(client.id).slice(-6)}</td>
-            <td class="main__col">${getFullName(client)}</td>
+            <td class="main__id__col">${escapeHtml(String(client.id).slice(-6))}</td>
+            <td class="main__col">${escapeHtml(getFullName(client))}</td>
             <td class="main__col">${formatDate(client.createdAt)}</td>
             <td class="main__col">${formatDate(client.updatedAt)}</td>
             <td class="main__col">${renderContacts(client.contacts)}</td>
             <td class="main__col">
-                <button class="edit-btn" data-id="${client.id}">
+                <button class="edit-btn" data-id="${escapeHtml(client.id)}">
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                         <path d="M0 9.50167V12.0017H2.5L9.87333 4.62833L7.37333 2.12833L0 9.50167ZM11.8067 2.695C12.0667 2.435 12.0667 2.015 11.8067 1.755L10.2467 0.195C9.98667 -0.065 9.56667 -0.065 9.30667 0.195L8.08667 1.415L10.5867 3.915L11.8067 2.695Z" fill="#9873FF"/>
                     </svg> Редактировать
                 </button>
-                <button class="delete-btn" data-id="${client.id}">
+                <button class="delete-btn" data-id="${escapeHtml(client.id)}">
                     <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
                         <path d="M6 0C2.682 0 0 2.682 0 6C0 9.318 2.682 12 6 12C9.318 12 12 9.318 12 6C12 2.682 9.318 0 6 0ZM6 10.8C3.354 10.8 1.2 8.646 1.2 6C1.2 3.354 3.354 1.2 6 1.2C8.646 1.2 10.8 3.354 10.8 6C10.8 8.646 8.646 10.8 6 10.8ZM8.154 3L6 5.154L3.846 3L3 3.846L5.154 6L3 8.154L3.846 9L6 6.846L8.154 9L9 8.154L6.846 6L9 3.846L8.154 3Z" fill="#F06A4D"/>
                     </svg> Удалить
@@ -325,18 +325,26 @@ function addContactRow(type = 'телефон', value = '') {
             <option value="vk">VK</option>
             <option value="facebook">Facebook</option>
         </select>
-        <input type="text" class="contact-value" value="${escapeHtml(value)}">
+        <input type="text" class="contact-value">
         <button type="button" class="remove-contact">✕</button>
-    `; // escapeHtml - функция которая заменяет & < > на безопасные HTML-сущности
+    `;
     // При клике на крестик удаляем эту строку
+    const select = row.querySelector('.contact-type');
+    if (![...select.options].some(option => option.value === type)) {
+        select.add(new Option(type, type));
+    }
+    select.value = type;
+    row.querySelector('.contact-value').value = value;
     row.querySelector('.remove-contact').onclick = () => row.remove();
     container.appendChild(row);
 }
 
 // Защита от XSS-атак: заменяет & < > на безопасные HTML-сущности, XSS - это атака на сайт, когда пользователь вводит код, который может выполниться на сайте
 function escapeHtml(str) {  
-    if (!str) return '';
-    return str.replace(/[&<>]/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[m])); // нужно чтобы не было & < > в полях ввода
+    if (str == null) return '';
+    const text = document.createElement('span');
+    text.textContent = String(str);
+    return text.innerHTML.replaceAll('"', '&quot;');
 }
 
 // Собирает данные из формы: фамилия, имя, отчество и список контактов
@@ -419,6 +427,7 @@ async function openEditModal(clientId) {
     try {
         showLoader();
         const response = await fetch(`${API_BASE}/${clientId}`);
+        if (!response.ok) throw new Error('Ошибка загрузки');
         const client = await response.json();
         
         openModal(true);
@@ -438,7 +447,7 @@ async function openEditModal(clientId) {
         idSpan.textContent = `ID: ${client.id}`;
         hideLoader();
     } catch (err) {
-        alert('Ошибка сохранения клиента');
+        alert('Не удалось загрузить клиента');
         hideLoader();
         closeModal();
     }
@@ -450,7 +459,8 @@ async function deleteClient(clientId) {
     
     try {
         showLoader();
-        await fetch(`${API_BASE}/${clientId}`, { method: 'DELETE' });
+        const response = await fetch(`${API_BASE}/${clientId}`, { method: 'DELETE' });
+        if (!response.ok) throw new Error('Ошибка удаления');
         if (currentEditId === clientId) closeModal(); // Если удалили того, кого редактировали — закрываем окно
         await fetchClients(currentSearch);
     } catch (err) {
